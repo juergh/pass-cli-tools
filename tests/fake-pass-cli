@@ -8,7 +8,9 @@
 #   <cmd>.rc     - exit code of 'item <cmd>' (default: 0)
 #   vaults.json  - stdout of 'vault list' (default: no vaults)
 #   vault-list.rc - exit code of 'vault list' (default: 0)
-#   items.json   - 'item list' output by vault name, as JSON or a raw string (default: no items)
+#   items.json   - 'item list' output by vault name, as JSON or a raw string (default: no items). The vault
+#                  is selected by --vault-name or --share-id (looked up in vaults.json), --filter-state
+#                  filters by the items' 'state' (default: 'Active')
 #
 
 import json
@@ -41,8 +43,16 @@ if rc:
 if cmd == "vault-list":
     print(read("vaults.json", '{"vaults": []}'))
 elif cmd == "list":
-    vault = next(arg.partition("=")[2] for arg in args if arg.startswith("--vault-name="))
+    opts = dict(arg[2:].partition("=")[::2] for arg in args if arg.startswith("--") and "=" in arg)
+    vault = opts.get("vault-name")
+    if "share-id" in opts:
+        vaults = json.loads(read("vaults.json"))["vaults"]
+        vault = next(v["name"] for v in vaults if v["share_id"] == opts["share-id"])
     items = json.loads(read("items.json", "{}")).get(vault, {"items": [], "folders": []})
+    if "--filter-state" in args and not isinstance(items, str):
+        state = args[args.index("--filter-state") + 1]
+        items = dict(items, items=[i for i in items["items"]
+                                       if not isinstance(i, dict) or i.get("state", "Active").lower() == state])
     print(items if isinstance(items, str) else json.dumps(items))
 elif cmd == "create":
     with open(path("template"), "w") as f:

@@ -89,12 +89,18 @@ def create_command(ctx, **kwargs):
 
 @cli.command(
     "verify",
-    short_help="Verify a login or note item.",
+    short_help="Verify a login or note item, or all items.",
     help="Verify a Proton Pass login or note item: logins must follow the rules of the create command, items "
-    + "must not have custom fields, and the note must be in the format written by the create command.",
+    + "must not have custom fields, and the note must be in the format written by the create command. If "
+    + "--item-id is not provided, all active items of all vaults (or of the vault given by --vault-name) are "
+    + "verified, skipping items that are not logins or notes.",
 )
-@click.option("--item-id", required=True, help="ID of the item to verify.")
-@click.option("--vault-name", help="Name of the vault containing the item. Defaults to pass-cli's default vault.")
+@click.option("--item-id", help="ID of the item to verify. Verifies all items if not provided.")
+@click.option(
+    "--vault-name",
+    help="Name of the vault containing the item (defaults to pass-cli's default vault), or of the vault to verify "
+    + "all items of (defaults to all vaults).",
+)
 def verify_command(**kwargs):
     return verify.run(SimpleNamespace(**kwargs))
 

@@ -104,8 +104,111 @@ def test_missing_command(capfd):
     assert "EE: Missing command" in capfd.readouterr().err
 
 
-def test_missing_item_id(pass_cli, capfd):
+def test_missing_item_id_value(pass_cli, capfd):
     with pytest.raises(SystemExit) as e:
-        main(["verify"])
+        main(["verify", "--item-id"])
     assert e.value.code == 2
-    assert "--item-id" in capfd.readouterr().err
+    assert "Option '--item-id' requires an argument" in capfd.readouterr().err
+    assert pass_cli.calls() == []
+
+
+def item(item_id, content, title="T", note="", extra_fields=(), state="Active"):
+    """Return an item as in the output of pass-cli item list --show-secrets."""
+    return {"id": item_id, "share_id": "s", "vault_id": "v", "state": state, "flags": [],
+            "content": {"title": title, "note": note, "item_uuid": "u", "content": content,
+                        "extra_fields": list(extra_fields)}}
+
+
+def items(*entries):
+    return {"items": list(entries), "folders": []}
+
+
+def verify_all(*args):
+    return main(["verify", *args])
+
+
+def list_call(vault):
+    return ["item", "list", vault, "--filter-state", "active", "--output", "json", "--show-secrets"]
+
+
+def test_all_valid(pass_cli, capfd):
+    pass_cli.set_vaults({
+        "Personal": items(item("i1", login()), item("i2", {"Note": None}, note="hi\n---\nA: b")),
+        "-Work vault": items(item("i3", login(username="", password="", urls=["https://x"]))),
+    })
+    assert verify_all() == 0
+    assert capfd.readouterr().err == "II: Checked 3 items in 2 vaults: 3 valid, 0 invalid, 0 skipped (not a login " \
+        + "or note)\n"
+    assert pass_cli.calls() == [["vault", "list", "--output", "json"], list_call("--share-id=s0"),
+                                list_call("--share-id=s1")]
+
+
+def test_all_mixed(pass_cli, capfd):
+    pass_cli.set_vaults({
+        "Personal": items(
+            item("i1", login(username=""), title="GitHub"),
+            item("i2", {"Alias": {}}, title="Alias"),
+            item("i3", {"Note": None}, note="---\nA: b ", extra_fields=[{}], title="Server"),
+        ),
+        "Work": items(item("i4", {"SshKey": {}}), item("i5", {"Note": None}), item("i6", login(), state="Trashed",
+                                                                                   note="---")),
+    })
+    assert verify_all() == 1
+    err = capfd.readouterr().err
+    assert err.splitlines() == [
+        "EE: Personal / GitHub (i1): Login has a password but no username or email",
+        "EE: Personal / Server (i3): Item has 1 custom field(s); extra fields belong in the note",
+        "EE: Personal / Server (i3): Line 2: fields are not in the standard format (expected 'A: b', got 'A: b ')",
+        "II: Checked 5 items in 2 vaults: 1 valid, 2 invalid, 2 skipped (not a login or note)",
+    ]
+
+
+def test_all_one_vault(pass_cli, capfd):
+    pass_cli.set_vaults({"A": items(item("i1", login(username=""))), "-B": items(item("i2", login()))})
+    assert verify_all("--vault-name", "-B") == 0
+    assert "II: Checked 1 item in 1 vault: 1 valid, 0 invalid, 0 skipped" in capfd.readouterr().err
+    assert pass_cli.calls() == [list_call("--vault-name=-B")]
+
+
+def test_all_no_vaults(pass_cli, capfd):
+    assert verify_all() == 0
+    assert "II: Checked 0 items in 0 vaults: 0 valid, 0 invalid, 0 skipped" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "entry, message",
+    [
+        ({"id": "i1", "content": {"title": "Bad", "content": {"Note": None}}}, "Personal / Bad (i1): Unexpected item "
+         + "data (KeyError: 'note')"),
+        ("not an item", "Personal / ? (?): Unexpected item data (TypeError:"),
+        (item("i1", {"Note": None}, note=5), "Personal / T (i1): Unexpected item data (AttributeError:"),
+    ],
+)
+def test_all_unexpected_item(pass_cli, capfd, entry, message):
+    pass_cli.set_vaults({"Personal": items(entry, item("i2", {"Note": None}))})
+    assert verify_all() == 1
+    err = capfd.readouterr().err
+    assert f"EE: {message}" in err
+    assert "1 valid, 1 invalid" in err
+
+
+@pytest.mark.parametrize("output", ["not json", '{"folders": []}', '{"items": {}}'])
+def test_all_unexpected_item_list_output(pass_cli, capfd, output):
+    pass_cli.set_vaults({"Personal": output})
+    assert verify_all() == 1
+    assert "EE: Unexpected pass-cli item list output" in capfd.readouterr().err
+
+
+def test_all_vault_list_fails(pass_cli, capfd):
+    pass_cli.set("vault-list.rc", "6")
+    assert verify_all() == 6
+    assert "EE: pass-cli vault list failed with exit code 6" in capfd.readouterr().err
+
+
+def test_all_item_list_fails(pass_cli, capfd):
+    pass_cli.set_vaults({"Personal": items()})
+    pass_cli.set("list.rc", "7")
+    assert verify_all() == 7
+    err = capfd.readouterr().err
+    assert "EE: pass-cli item list failed with exit code 7" in err
+    assert "II: Checked" not in err

@@ -24,6 +24,10 @@ pass-cli-item create --title "Server notes" --note "Rack 4" -n
 # Verify an existing item
 pass-cli-item verify --item-id ITEM_ID
 
+# Verify all items of all vaults, or of one vault
+pass-cli-item verify
+pass-cli-item verify --vault-name Personal
+
 # Export all vaults (including secrets) as JSON to stdout
 pass-cli-item export
 
@@ -39,6 +43,9 @@ pass-cli-item export --encrypt -o backup.pgp
 - a login has at least one of username, email, password, TOTP or URLs (otherwise it should be a note);
 - the item has no pass-cli custom fields;
 - the note is in the format written by `create`.
+
+Without `--item-id`, `verify` checks all active (not trashed) items, skipping items that are not logins or notes,
+prints the problems of each invalid item and a summary, and exits with 1 if any item is invalid.
 
 `export` writes a JSON object keyed by vault name, with the `pass-cli item list --show-secrets` output of each
 vault as the value. Vault names must be unique. With `--encrypt`, the export is encrypted with

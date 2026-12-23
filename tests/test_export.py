@@ -57,7 +57,7 @@ def test_output_requires_encrypt(pass_cli, capfd):
 
 
 def test_duplicate_vault_names(pass_cli, capfd):
-    pass_cli.set("vaults.json", json.dumps({"vaults": [{"name": "A"}, {"name": "B"}, {"name": "A"}]}))
+    pass_cli.set("vaults.json", json.dumps({"vaults": [{"name": n, "share_id": f"s{i}"} for i, n in enumerate("ABA")]}))
     assert export() == 1
     out, err = capfd.readouterr()
     assert out == ""

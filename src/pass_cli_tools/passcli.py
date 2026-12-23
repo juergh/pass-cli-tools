@@ -34,53 +34,71 @@ def run_pass_cli_json(cmd):
 
 
 def list_vaults():
-    """Return the names of all vaults."""
+    """Return the vaults as a list of {'name': ..., 'share_id': ...}."""
     data = run_pass_cli_json(["vault", "list", "--output", "json"])
     try:
         if not isinstance(data["vaults"], list):
             raise ValueError(f"expected a list of vaults, got {json.dumps(data['vaults'])}")
-        names = [vault["name"] for vault in data["vaults"]]
-        if not all(isinstance(name, str) for name in names):
-            raise ValueError(f"expected vault names, got {json.dumps(names)}")
-        return names
+        vaults = [{"name": vault["name"], "share_id": vault["share_id"]} for vault in data["vaults"]]
+        for vault in vaults:
+            if not all(isinstance(value, str) for value in vault.values()):
+                raise ValueError(f"expected vault name and share ID strings, got {json.dumps(vault)}")
+        return vaults
     except (ValueError, KeyError, TypeError) as e:
         raise PassCliError(f"Unexpected pass-cli vault list output ({type(e).__name__}: {e})") from e
 
 
-def list_items(vault_name):
-    """Return the items of a vault (the JSON output of pass-cli item list), including secrets."""
-    return run_pass_cli_json(["item", "list", f"--vault-name={vault_name}", "--output", "json", "--show-secrets"])
+def list_items(vault_name=None, share_id=None, active_only=False):
+    """Return the items of a vault, selected by name or share ID (the JSON output of pass-cli item list),
+    including secrets."""
+    cmd = ["item", "list", f"--share-id={share_id}" if share_id else f"--vault-name={vault_name}"]
+    if active_only:
+        cmd += ["--filter-state", "active"]
+    cmd += ["--output", "json", "--show-secrets"]
+    data = run_pass_cli_json(cmd)
+    try:
+        if not isinstance(data["items"], list):
+            raise ValueError(f"expected a list of items, got {type(data['items']).__name__}")
+        return data
+    except (ValueError, KeyError, TypeError) as e:
+        raise PassCliError(f"Unexpected pass-cli item list output ({type(e).__name__}: {e})") from e
+
+
+def convert_item(item):
+    """Convert an item (as in the JSON output of pass-cli item view and item list) into the template format, plus
+    its type ('login', 'note' or the pass-cli type of other items) and number of custom fields ('extra_fields').
+    Raise ValueError, KeyError or TypeError if the item is not in the expected format."""
+    content = item["content"]
+    if not isinstance(content["content"], dict) or len(content["content"]) != 1:
+        raise ValueError(f"expected a single item type, got {json.dumps(content['content'])}")
+    [(key, data)] = content["content"].items()
+    converted = {
+        "type": ITEM_TYPES.get(key, key),
+        "title": content["title"],
+        "note": content["note"] or None,
+        "extra_fields": len(content.get("extra_fields") or []),
+    }
+    if key == "Login":
+        converted.update(
+            {
+                "username": data["username"] or None,
+                "email": data["email"] or None,
+                "password": data["password"] or None,
+                "totp_uri": data["totp_uri"] or None,
+                "urls": data["urls"],
+            }
+        )
+    return converted
 
 
 def view_item(item_id, vault_name=None):
-    """Read an item from Proton Pass and convert it into the template format, plus its type ('login', 'note' or
-    the pass-cli type of other items) and number of custom fields ('extra_fields')."""
+    """Read an item from Proton Pass and convert it with convert_item()."""
     cmd = ["item", "view", f"--item-id={item_id}", "--output", "json"]
     if vault_name:
         cmd.append(f"--vault-name={vault_name}")
     data = run_pass_cli_json(cmd)
 
     try:
-        content = data["item"]["content"]
-        if not isinstance(content["content"], dict) or len(content["content"]) != 1:
-            raise ValueError(f"expected a single item type, got {json.dumps(content['content'])}")
-        [(key, data)] = content["content"].items()
-        item = {
-            "type": ITEM_TYPES.get(key, key),
-            "title": content["title"],
-            "note": content["note"] or None,
-            "extra_fields": len(content.get("extra_fields") or []),
-        }
-        if key == "Login":
-            item.update(
-                {
-                    "username": data["username"] or None,
-                    "email": data["email"] or None,
-                    "password": data["password"] or None,
-                    "totp_uri": data["totp_uri"] or None,
-                    "urls": data["urls"],
-                }
-            )
-        return item
+        return convert_item(data["item"])
     except (ValueError, KeyError, TypeError) as e:
         raise PassCliError(f"Unexpected pass-cli item view output ({type(e).__name__}: {e})") from e

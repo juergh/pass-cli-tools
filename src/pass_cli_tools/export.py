@@ -17,11 +17,11 @@ def default_output():
 def export_vaults():
     """Return the items of all vaults, keyed by vault name. Vault names must be unique, otherwise the export
     would be ambiguous."""
-    names = list_vaults()
+    names = [vault["name"] for vault in list_vaults()]
     duplicates = sorted({name for name in names if names.count(name) > 1})
     if duplicates:
         raise PassCliError(f"Duplicate vault names: {', '.join(json.dumps(name) for name in duplicates)}")
-    return {name: list_items(name) for name in names}
+    return {name: list_items(vault_name=name) for name in names}
 
 
 def encrypt(data, output):
