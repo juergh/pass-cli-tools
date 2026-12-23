@@ -1,1 +1,1 @@
-"""Create and verify Proton Pass login and note items using pass-cli."""
+"""Create, verify and export Proton Pass items using pass-cli."""

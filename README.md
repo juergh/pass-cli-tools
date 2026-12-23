@@ -1,6 +1,6 @@
 # pass-cli-tools
 
-Create and verify Proton Pass login and note items using
+Create and verify Proton Pass login and note items, and export all vaults, using
 [pass-cli](https://protonpass.github.io/pass-cli/).
 
 ## Install
@@ -23,6 +23,13 @@ pass-cli-item create --title "Server notes" --note "Rack 4" -n
 
 # Verify an existing item
 pass-cli-item verify --item-id ITEM_ID
+
+# Export all vaults (including secrets) as JSON to stdout
+pass-cli-item export
+
+# Export all vaults encrypted with gpg to ProtonPass_all_YYYY-MM-DD.pgp, or to the given file
+pass-cli-item export --encrypt
+pass-cli-item export --encrypt -o backup.pgp
 ```
 
 `verify` checks that:
@@ -32,6 +39,10 @@ pass-cli-item verify --item-id ITEM_ID
 - a login has at least one of username, email, password, TOTP or URLs (otherwise it should be a note);
 - the item has no pass-cli custom fields;
 - the note is in the format written by `create`.
+
+`export` writes a JSON object keyed by vault name, with the `pass-cli item list --show-secrets` output of each
+vault as the value. Vault names must be unique. With `--encrypt`, the export is encrypted with
+`gpg --symmetric --cipher-algo AES256`, which prompts for the passphrase.
 
 ## Note format
 

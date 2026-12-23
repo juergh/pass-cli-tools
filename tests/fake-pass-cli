@@ -6,6 +6,9 @@
 #   create.out   - stdout of 'item create' (default: 'item123')
 #   view.json    - stdout of 'item view' (default: generated from the last created item)
 #   <cmd>.rc     - exit code of 'item <cmd>' (default: 0)
+#   vaults.json  - stdout of 'vault list' (default: no vaults)
+#   vault-list.rc - exit code of 'vault list' (default: 0)
+#   items.json   - 'item list' output by vault name, as JSON or a raw string (default: no items)
 #
 
 import json
@@ -30,12 +33,18 @@ def read(name, default=None):
 with open(path("calls.jsonl"), "a") as f:
     f.write(json.dumps(args) + "\n")
 
-cmd = args[1]
+cmd = args[1] if args[0] == "item" else f"{args[0]}-{args[1]}"
 rc = int(read(f"{cmd}.rc", "0"))
 if rc:
     sys.exit(rc)
 
-if cmd == "create":
+if cmd == "vault-list":
+    print(read("vaults.json", '{"vaults": []}'))
+elif cmd == "list":
+    vault = next(arg.partition("=")[2] for arg in args if arg.startswith("--vault-name="))
+    items = json.loads(read("items.json", "{}")).get(vault, {"items": [], "folders": []})
+    print(items if isinstance(items, str) else json.dumps(items))
+elif cmd == "create":
     with open(path("template"), "w") as f:
         json.dump({"type": args[2], "template": json.load(sys.stdin)}, f)
     print(read("create.out", "item123"), end="" if os.path.exists(path("create.out")) else "\n")

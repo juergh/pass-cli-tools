@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import click
 
-from . import create, verify
+from . import create, export, verify
 
 CONTEXT_SETTINGS = {"help_option_names": ["-h", "--help"]}
 
@@ -26,7 +26,7 @@ class ExtraField(click.ParamType):
     "pass-cli-item",
     context_settings=CONTEXT_SETTINGS,
     no_args_is_help=False,
-    help="Create and verify Proton Pass items using pass-cli.",
+    help="Create, verify and export Proton Pass items using pass-cli.",
 )
 def cli():
     pass
@@ -97,6 +97,32 @@ def create_command(ctx, **kwargs):
 @click.option("--vault-name", help="Name of the vault containing the item. Defaults to pass-cli's default vault.")
 def verify_command(**kwargs):
     return verify.run(SimpleNamespace(**kwargs))
+
+
+@cli.command(
+    "export",
+    short_help="Export all vaults.",
+    help="Export the items of all vaults, including secrets, as a JSON object keyed by vault name. Each value is "
+    + "the JSON output of 'pass-cli item list' for that vault. The export is written to stdout unless --encrypt "
+    + "is provided.",
+)
+@click.option(
+    "--encrypt",
+    is_flag=True,
+    help="Encrypt the export with 'gpg --symmetric --cipher-algo AES256' (gpg prompts for the passphrase) and "
+    + "write it to a file instead of stdout.",
+)
+@click.option(
+    "-o",
+    "--output",
+    metavar="PATH",
+    help="File to write the encrypted export to. Requires --encrypt. Defaults to ProtonPass_all_YYYY-MM-DD.pgp.",
+)
+@click.pass_context
+def export_command(ctx, **kwargs):
+    if kwargs["output"] is not None and not kwargs["encrypt"]:
+        raise click.UsageError("-o/--output requires --encrypt", ctx)
+    return export.run(SimpleNamespace(**kwargs))
 
 
 def main(argv=None):
