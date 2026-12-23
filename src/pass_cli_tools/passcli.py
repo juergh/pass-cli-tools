@@ -24,9 +24,9 @@ def run_pass_cli(args, **kwargs):
 def view_item(item_id, vault_name=None):
     """Read an item from Proton Pass and convert it into the template format, plus its type ('login', 'note' or
     the pass-cli type of other items) and number of custom fields ('extra_fields')."""
-    cmd = ["item", "view", "--item-id", item_id, "--output", "json"]
+    cmd = ["item", "view", f"--item-id={item_id}", "--output", "json"]
     if vault_name:
-        cmd += ["--vault-name", vault_name]
+        cmd.append(f"--vault-name={vault_name}")
     result = run_pass_cli(cmd, stdout=subprocess.PIPE)
     if result.returncode:
         raise PassCliError(f"pass-cli item view failed with exit code {result.returncode}", result.returncode)

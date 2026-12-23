@@ -26,7 +26,7 @@ def test_valid(pass_cli, capfd, content, note, item_type):
     pass_cli.set_view(content, note=note)
     assert verify("--vault-name", "V") == 0
     assert f"II: Item item123 ({item_type}) is valid" in capfd.readouterr().err
-    assert pass_cli.calls() == [["item", "view", "--item-id", "item123", "--output", "json", "--vault-name", "V"]]
+    assert pass_cli.calls() == [["item", "view", "--item-id=item123", "--output", "json", "--vault-name=V"]]
 
 
 @pytest.mark.parametrize(
@@ -81,6 +81,27 @@ def test_view_fails(pass_cli, capfd):
     pass_cli.set("view.rc", "5")
     assert verify() == 5
     assert "EE: pass-cli item view failed with exit code 5" in capfd.readouterr().err
+
+
+def test_dash_item_id(pass_cli, capfd):
+    pass_cli.set_view({"Note": None})
+    assert main(["verify", "--item-id", "-yJH5n==", "--vault-name", "-V"]) == 0
+    assert "II: Item -yJH5n== (note) is valid" in capfd.readouterr().err
+    assert pass_cli.calls() == [["item", "view", "--item-id=-yJH5n==", "--output", "json", "--vault-name=-V"]]
+
+
+@pytest.mark.parametrize("argv", [["-h"], ["verify", "--help"], ["create", "-h"]])
+def test_help(pass_cli, capfd, argv):
+    assert main(argv) == 0
+    assert "Usage: pass-cli-item" in capfd.readouterr().out
+    assert pass_cli.calls() == []
+
+
+def test_missing_command(capfd):
+    with pytest.raises(SystemExit) as e:
+        main([])
+    assert e.value.code == 2
+    assert "EE: Missing command" in capfd.readouterr().err
 
 
 def test_missing_item_id(pass_cli, capfd):

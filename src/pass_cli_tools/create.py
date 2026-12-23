@@ -1,6 +1,5 @@
 """Create a login or note item."""
 
-import argparse
 import getpass
 import json
 import os
@@ -23,7 +22,7 @@ def extra_field(spec):
     """Parse TITLE=VALUE. The title ends at the first '=', so the value may contain '='."""
     title, sep, value = spec.partition("=")
     if not sep:
-        raise argparse.ArgumentTypeError(f"Invalid extra field (expected TITLE=VALUE): {spec}")
+        raise ValueError(f"Invalid extra field (expected TITLE=VALUE): {spec}")
     return title, value
 
 
@@ -124,7 +123,7 @@ def run(args):
 
     cmd = ["item", "create", item_type]
     if args.vault_name:
-        cmd += ["--vault-name", args.vault_name]
+        cmd.append(f"--vault-name={args.vault_name}")
     cmd += ["--from-template", "-"]
 
     if not args.verify:

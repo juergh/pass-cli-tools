@@ -6,7 +6,7 @@ Create and verify Proton Pass login and note items using
 ## Install
 
 ```sh
-uv tool install -e ./pass-cli-tools
+uv tool install -e .
 ```
 
 ## Usage
@@ -54,6 +54,5 @@ breaks or `: `, or end with `:`. Values must not contain a line that is exactly 
 ## Development
 
 ```sh
-cd pass-cli-tools
 uv run pytest
 ```

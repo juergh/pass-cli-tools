@@ -18,7 +18,7 @@ def test_note_item(pass_cli):
 
 def test_note_item_empty_values(pass_cli):
     assert create("--username", "", "--url", "", "--vault-name", "V") == 0
-    assert pass_cli.calls() == [["item", "create", "note", "--vault-name", "V", "--from-template", "-"]]
+    assert pass_cli.calls() == [["item", "create", "note", "--vault-name=V", "--from-template", "-"]]
     assert pass_cli.created()["template"] == {"title": "T", "note": None}
 
 
@@ -51,6 +51,15 @@ def test_password_from_stdin(pass_cli, monkeypatch):
     assert pass_cli.created()["template"]["password"] == "secret"
 
 
+def test_dash_values(pass_cli):
+    args = ["--vault-name", "-V", "--username", "-u", "--password", "-pw", "--url", "-x", "--extra-field", "-A=-b",
+            "--note", "- item"]
+    assert create(*args) == 0
+    assert pass_cli.calls() == [["item", "create", "login", "--vault-name=-V", "--from-template", "-"]]
+    assert pass_cli.created()["template"] == {"title": "T", "username": "-u", "email": None, "password": "-pw",
+                                              "totp_uri": None, "urls": ["-x"], "note": "- item\n---\n-A: -b"}
+
+
 @pytest.mark.parametrize(
     "args, message",
     [
@@ -62,7 +71,10 @@ def test_password_from_stdin(pass_cli, monkeypatch):
         (["--extra-field", "A: B=c"], "must not contain ': '"),
         (["--extra-field", "A=x\n.\ny"], "line that is exactly '.'"),
         (["--extra-field", "A=b", "--extra-field", "a=c"], "Duplicate extra field title"),
-        (["-n", "--verify"], "not allowed with argument"),
+        (["-n", "--verify"], "-n/--dry-run is not allowed with --verify"),
+        (["--verify", "--dry-run"], "-n/--dry-run is not allowed with --verify"),
+        (["--username"], "Option '--username' requires an argument"),
+        (["--bogus"], "No such option '--bogus'"),
     ],
 )
 def test_usage_errors(pass_cli, capfd, args, message):
@@ -111,7 +123,7 @@ def test_verify(pass_cli, capfd, args):
     out, err = capfd.readouterr()
     assert out == "item123\n"
     assert "II: Verified" in err
-    assert pass_cli.calls()[1] == ["item", "view", "--item-id", "item123", "--output", "json"]
+    assert pass_cli.calls()[1] == ["item", "view", "--item-id=item123", "--output", "json"]
 
 
 def test_verify_mismatch(pass_cli, capfd):
