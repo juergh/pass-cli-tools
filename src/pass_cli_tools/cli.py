@@ -34,9 +34,10 @@ def cli():
 
 @cli.command(
     "create",
-    short_help="Create a login or note item.",
-    help="Create a Proton Pass login item. If none of --username, --email, --password, --totp-uri and --url are "
-    + "provided, a note item is created instead.",
+    short_help="Create a login, credit card or note item.",
+    help="Create a Proton Pass login item. If any of --cardholder-name, --number, --cvv, --expiration-date and "
+    + "--pin are provided, a credit card item is created instead. If none of the login or credit card options "
+    + "are provided, a note item is created.",
 )
 @click.option("--vault-name", help="Name of the vault to create the item in. Defaults to pass-cli's default vault.")
 @click.option("--title", required=True, help="Title of the item.")
@@ -50,6 +51,13 @@ def cli():
 )
 @click.option("--totp-uri", help="TOTP URI (otpauth://totp/...) or base32 secret for the login.")
 @click.option("--url", multiple=True, help="Associated URL. Can be provided multiple times.")
+@click.option("--cardholder-name", help="Name printed on the credit card.")
+@click.option(
+    "--number", help="Credit card number. Spaces and hyphens are removed, otherwise it must contain only digits."
+)
+@click.option("--cvv", help="Credit card verification number.")
+@click.option("--expiration-date", metavar="YYYY-MM", help="Credit card expiration date, e.g. 2027-12.")
+@click.option("--pin", help="Credit card PIN. Use '-' to read it from stdin.")
 @click.option(
     "--extra-field",
     type=ExtraField(),
@@ -89,17 +97,23 @@ def create_command(ctx, **kwargs):
 
 @cli.command(
     "verify",
-    short_help="Verify a login or note item, or all items.",
-    help="Verify a Proton Pass login or note item: logins must follow the rules of the create command, items "
-    + "must not have custom fields, and the note must be in the format written by the create command. If "
-    + "--item-id is not provided, all active items of all vaults (or of the vault given by --vault-name) are "
-    + "verified, skipping items that are not logins or notes.",
+    short_help="Verify a login, credit card or note item, or all items.",
+    help="Verify a Proton Pass login, credit card or note item: logins and credit cards must follow the rules of "
+    + "the create command, items must not have custom fields, and the note must be in the format written by the "
+    + "create command. If --item-id is not provided, all active items of all vaults (or of the vault given by "
+    + "--vault-name) are verified, skipping items that are not logins, credit cards or notes.",
 )
 @click.option("--item-id", help="ID of the item to verify. Verifies all items if not provided.")
 @click.option(
     "--vault-name",
     help="Name of the vault containing the item (defaults to pass-cli's default vault), or of the vault to verify "
     + "all items of (defaults to all vaults).",
+)
+@click.option(
+    "-v",
+    "--verbose",
+    is_flag=True,
+    help="When verifying all items, also print the valid and skipped items (with their type).",
 )
 def verify_command(**kwargs):
     return verify.run(SimpleNamespace(**kwargs))

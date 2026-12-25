@@ -74,6 +74,17 @@ elif cmd == "view":
                     "passkeys": [],
                 }
             }
+        elif created["type"] == "credit-card":
+            content = {
+                "CreditCard": {
+                    "cardholder_name": t["cardholder_name"] or "",
+                    "card_type": "Unspecified",
+                    "number": t["number"] or "",
+                    "verification_number": t["cvv"] or "",
+                    "expiration_date": t["expiration_date"] or "",
+                    "pin": t["pin"] or "",
+                }
+            }
         else:
             content = {"Note": None}
         view = json.dumps(

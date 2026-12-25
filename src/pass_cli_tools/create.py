@@ -1,8 +1,9 @@
-"""Create a login or note item."""
+"""Create a login, credit card or note item."""
 
 import getpass
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -10,8 +11,10 @@ from .note import build_note
 from .passcli import PassCliError, run_pass_cli, view_item
 from .verify import check_item
 
-SECRET_KEYS = ("password", "totp_uri")
+SECRET_KEYS = ("password", "totp_uri", "number", "cvv", "pin")
 MASK = "********"
+LOGIN_OPTIONS = "--username, --email, --password, --totp-uri and --url"
+CARD_OPTIONS = "--cardholder-name, --number, --cvv, --expiration-date and --pin"
 
 
 class UsageError(Exception):
@@ -40,9 +43,36 @@ def get_password(arg):
     return None
 
 
+def get_pin(arg):
+    """'--pin -' reads the PIN from stdin, to avoid passing it on the command line."""
+    if arg != "-":
+        return arg
+    pin = sys.stdin.readline().rstrip("\n")
+    if not pin:
+        raise UsageError("--pin: empty PIN read from stdin")
+    return pin
+
+
+def card_number(number):
+    """Return the card number without spaces and hyphens. pass-cli silently removes all non-digits, which would
+    hide typos and make --verify fail, so anything else is rejected."""
+    digits = re.sub("[ -]", "", number)
+    if not re.fullmatch("[0-9]+", digits):
+        raise UsageError(f"Invalid --number (must contain only digits, spaces and hyphens): {number!r}")
+    return digits
+
+
+def check_expiration_date(date):
+    """Raise UsageError if the date is not YYYY-MM with a year from 2000, like pass-cli requires."""
+    match = re.fullmatch("([0-9]{4})-(0[1-9]|1[0-2])", date)
+    if not match or int(match[1]) < 2000:
+        raise UsageError(f"Invalid --expiration-date (expected YYYY-MM, e.g. 2027-12): {date!r}")
+    return date
+
+
 def build_template(args):
-    """Return the item type ('login' or 'note') and the pass-cli template. A note item is created if none of
-    the login options are provided."""
+    """Return the item type ('login', 'credit-card' or 'note') and the pass-cli template. A note item is created
+    if none of the login and credit card options are provided."""
     if not args.title:
         raise UsageError("--title must not be empty")
 
@@ -50,12 +80,28 @@ def build_template(args):
     if args.password and not has_account:
         raise UsageError("--password requires --username or --email")
 
+    is_login = bool(has_account or args.password or args.totp_uri or any(args.url))
+    is_card = bool(args.cardholder_name or args.number or args.cvv or args.expiration_date or args.pin)
+    if is_login and is_card:
+        raise UsageError(f"{CARD_OPTIONS} are not allowed with {LOGIN_OPTIONS}")
+
     try:
         note = build_note(args.note, args.extra_field)
     except ValueError as e:
         raise UsageError(str(e)) from e
 
-    if not (has_account or args.password or args.totp_uri or any(args.url)):
+    if is_card:
+        return "credit-card", {
+            "title": args.title,
+            "cardholder_name": args.cardholder_name or None,
+            "number": card_number(args.number) if args.number else None,
+            "cvv": args.cvv or None,
+            "expiration_date": check_expiration_date(args.expiration_date) if args.expiration_date else None,
+            "pin": get_pin(args.pin) if args.pin else None,
+            "note": note,
+        }
+
+    if not is_login:
         return "note", {"title": args.title, "note": note}
 
     return "login", {

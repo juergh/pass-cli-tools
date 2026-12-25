@@ -8,6 +8,11 @@ def login(username="u", email="", password="pw", totp_uri="", urls=()):
                       "urls": list(urls), "passkeys": []}}
 
 
+def card(cardholder_name="", number="", cvv="", expiration_date="", pin="1234"):
+    return {"CreditCard": {"cardholder_name": cardholder_name, "card_type": "Unspecified", "number": number,
+                           "verification_number": cvv, "expiration_date": expiration_date, "pin": pin}}
+
+
 def verify(*args):
     return main(["verify", "--item-id", "item123", *args])
 
@@ -20,6 +25,8 @@ def verify(*args):
         (login(), "---\nA: b", "login"),
         (login(username="", password="", urls=["https://x"]), "", "login"),
         (login(username="", password="", totp_uri="otpauth://totp/x?secret=AB"), "", "login"),
+        (card(), "---\nA: b", "credit-card"),
+        (card("Jane", "4111111111111111", "123", "2027-12", ""), "", "credit-card"),
     ],
 )
 def test_valid(pass_cli, capfd, content, note, item_type):
@@ -43,7 +50,10 @@ def test_valid(pass_cli, capfd, content, note, item_type):
             [{}],
             ["custom field(s)", "password but no username", "'---' line without fields"],
         ),
-        ({"CreditCard": {}}, "", [], ["Unsupported item type: CreditCard"]),
+        (card(pin=""), "", [], ["Credit card has no cardholder name, number, CVV, expiration date or PIN (should "
+                                + "be a note item)"]),
+        (card(), "a\n---", [{}], ["custom field(s)", "'---' line without fields"]),
+        ({"Alias": {}}, "", [], ["Unsupported item type: Alias"]),
     ],
 )
 def test_invalid(pass_cli, capfd, content, note, extra_fields, messages):
@@ -137,8 +147,8 @@ def test_all_valid(pass_cli, capfd):
         "-Work vault": items(item("i3", login(username="", password="", urls=["https://x"]))),
     })
     assert verify_all() == 0
-    assert capfd.readouterr().err == "II: Checked 3 items in 2 vaults: 3 valid, 0 invalid, 0 skipped (not a login " \
-        + "or note)\n"
+    assert capfd.readouterr().err == "II: Checked 3 items in 2 vaults: 3 valid, 0 invalid, 0 skipped (not a login, " \
+        + "note or credit card)\n"
     assert pass_cli.calls() == [["vault", "list", "--output", "json"], list_call("--share-id=s0"),
                                 list_call("--share-id=s1")]
 
@@ -151,7 +161,8 @@ def test_all_mixed(pass_cli, capfd):
             item("i3", {"Note": None}, note="---\nA: b ", extra_fields=[{}], title="Server"),
         ),
         "Work": items(item("i4", {"SshKey": {}}), item("i5", {"Note": None}), item("i6", login(), state="Trashed",
-                                                                                   note="---")),
+                                                                                   note="---"),
+                      item("i7", card(pin=""), title="Card")),
     })
     assert verify_all() == 1
     err = capfd.readouterr().err
@@ -159,8 +170,38 @@ def test_all_mixed(pass_cli, capfd):
         "EE: Personal / GitHub (i1): Login has a password but no username or email",
         "EE: Personal / Server (i3): Item has 1 custom field(s); extra fields belong in the note",
         "EE: Personal / Server (i3): Line 2: fields are not in the standard format (expected 'A: b', got 'A: b ')",
-        "II: Checked 5 items in 2 vaults: 1 valid, 2 invalid, 2 skipped (not a login or note)",
+        "EE: Work / Card (i7): Credit card has no cardholder name, number, CVV, expiration date or PIN (should be a "
+        + "note item)",
+        "II: Checked 6 items in 2 vaults: 1 valid, 3 invalid, 2 skipped (not a login, note or credit card)",
     ]
+
+
+def test_all_verbose(pass_cli, capfd):
+    pass_cli.set_vaults({
+        "Personal": items(
+            item("i1", login(), title="GitHub"),
+            item("i2", {"Alias": {}}, title="me@alias"),
+            item("i3", {"Note": None}, extra_fields=[{}], title="Server"),
+        ),
+        "Work": items(item("i4", {"SshKey": {}}, title="Deploy"), item("i5", card(), title="Card"),
+                      item("i6", {"Note": None}, title="Notes")),
+    })
+    assert verify_all("-v") == 1
+    assert capfd.readouterr().err.splitlines() == [
+        "II: Personal / GitHub (i1): valid (login)",
+        "II: Personal / me@alias (i2): skipped (alias)",
+        "EE: Personal / Server (i3): Item has 1 custom field(s); extra fields belong in the note",
+        "II: Work / Deploy (i4): skipped (ssh-key)",
+        "II: Work / Card (i5): valid (credit-card)",
+        "II: Work / Notes (i6): valid (note)",
+        "II: Checked 6 items in 2 vaults: 3 valid, 1 invalid, 2 skipped (not a login, note or credit card)",
+    ]
+
+
+def test_verbose_single_item(pass_cli, capfd):
+    pass_cli.set_view({"Note": None})
+    assert verify("--verbose") == 0
+    assert capfd.readouterr().err == "II: Item item123 (note) is valid\n"
 
 
 def test_all_one_vault(pass_cli, capfd):

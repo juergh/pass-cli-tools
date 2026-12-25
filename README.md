@@ -1,6 +1,6 @@
 # pass-cli-tools
 
-Create and verify Proton Pass login and note items, and export all vaults, using
+Create and verify Proton Pass login, credit card and note items, and export all vaults, using
 [pass-cli](https://protonpass.github.io/pass-cli/).
 
 ## Install
@@ -12,11 +12,16 @@ uv tool install -e .
 ## Usage
 
 ```sh
-# Create a login (or a note, if none of --username, --email, --password, --totp-uri and --url are given)
+# Create a login (or a note, if none of the login and credit card options are given)
 pass-cli-item create --title GitHub --username me --url https://github.com --extra-field "Account ID=12345"
 
 # Read the password from stdin instead of the command line, and verify the created item
 pass-cli-item create --title GitHub --username me --password - --verify
+
+# Create a credit card (if any of --cardholder-name, --number, --cvv, --expiration-date and --pin are given),
+# reading the PIN from stdin
+pass-cli-item create --title "Main Card" --cardholder-name "Jane Doe" --number "4111 1111 1111 1111" \
+    --cvv 123 --expiration-date 2027-12 --pin -
 
 # Print the template (with secrets masked) without creating anything
 pass-cli-item create --title "Server notes" --note "Rack 4" -n
@@ -38,14 +43,17 @@ pass-cli-item export --encrypt -o backup.pgp
 
 `verify` checks that:
 
-- the item is a login or a note;
+- the item is a login, a credit card or a note;
 - a login with a password also has a username or email;
 - a login has at least one of username, email, password, TOTP or URLs (otherwise it should be a note);
+- a credit card has at least one of cardholder name, number, CVV, expiration date or PIN (otherwise it should be a
+  note);
 - the item has no pass-cli custom fields;
 - the note is in the format written by `create`.
 
-Without `--item-id`, `verify` checks all active (not trashed) items, skipping items that are not logins or notes,
-prints the problems of each invalid item and a summary, and exits with 1 if any item is invalid.
+Without `--item-id`, `verify` checks all active (not trashed) items, skipping items that are not logins, credit
+cards or notes, prints the problems of each invalid item and a summary, and exits with 1 if any item is invalid.
+With `-v`, it also prints the valid and skipped items, with their type (e.g. `skipped (alias)`).
 
 `export` writes a JSON object keyed by vault name, with the `pass-cli item list --show-secrets` output of each
 vault as the value. Vault names must be unique. With `--encrypt`, the export is encrypted with

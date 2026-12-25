@@ -1,9 +1,13 @@
-"""Verify a login or note item, or all items."""
+"""Verify a login, credit card or note item, or all items."""
 
+import re
 import sys
 
 from .note import check_note
 from .passcli import PassCliError, convert_item, list_items, list_vaults, view_item
+
+SUPPORTED_TYPES = ("login", "credit-card", "note")
+CARD_KEYS = ("cardholder_name", "number", "cvv", "expiration_date", "pin")
 
 
 def check_login(item):
@@ -17,9 +21,16 @@ def check_login(item):
     return problems
 
 
+def check_card(item):
+    """Return a list of problems with the credit card fields of an item, using the rules of the create command."""
+    if not any(item[key] for key in CARD_KEYS):
+        return ["Credit card has no cardholder name, number, CVV, expiration date or PIN (should be a note item)"]
+    return []
+
+
 def check_item(item):
     """Return a list of problems with an item converted by convert_item()."""
-    if item["type"] not in ("login", "note"):
+    if item["type"] not in SUPPORTED_TYPES:
         return [f"Unsupported item type: {item['type']}"]
 
     problems = []
@@ -27,6 +38,8 @@ def check_item(item):
         problems.append(f"Item has {item['extra_fields']} custom field(s); extra fields belong in the note")
     if item["type"] == "login":
         problems += check_login(item)
+    elif item["type"] == "credit-card":
+        problems += check_card(item)
     problems += check_note(item["note"])
     return problems
 
@@ -40,9 +53,14 @@ def describe(vault_name, raw):
     return f"{vault_name} / {title} ({item_id})"
 
 
-def verify_all(vault_name=None):
-    """Verify all active items of all vaults, or of the given vault. Items that are not logins or notes are
-    skipped."""
+def type_name(item_type):
+    """Return the pass-cli --filter-type name of an item type, e.g. 'credit-card' for 'CreditCard'."""
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", item_type).lower()
+
+
+def verify_all(vault_name=None, verbose=False):
+    """Verify all active items of all vaults, or of the given vault. Items that are not logins, credit cards or
+    notes are skipped. If verbose, valid and skipped items are printed too."""
     if vault_name:
         vaults = [{"name": vault_name, "share_id": None}]
     else:
@@ -54,8 +72,11 @@ def verify_all(vault_name=None):
         for raw in data["items"]:
             try:
                 item = convert_item(raw)
-                if item["type"] not in ("login", "note"):
+                if item["type"] not in SUPPORTED_TYPES:
                     skipped += 1
+                    if verbose:
+                        print(f"II: {describe(vault['name'], raw)}: skipped ({type_name(item['type'])})",
+                              file=sys.stderr)
                     continue
                 problems = check_item(item)
             except (ValueError, KeyError, TypeError, AttributeError) as e:
@@ -67,18 +88,20 @@ def verify_all(vault_name=None):
                     print(f"EE: {describe(vault['name'], raw)}: {problem}", file=sys.stderr)
             else:
                 valid += 1
+                if verbose:
+                    print(f"II: {describe(vault['name'], raw)}: valid ({item['type']})", file=sys.stderr)
 
     total = valid + invalid + skipped
     vaults_text = f"{len(vaults)} vault" + ("" if len(vaults) == 1 else "s")
     print(f"II: Checked {total} item{'' if total == 1 else 's'} in {vaults_text}: {valid} valid, {invalid} "
-          + f"invalid, {skipped} skipped (not a login or note)", file=sys.stderr)
+          + f"invalid, {skipped} skipped (not a login, note or credit card)", file=sys.stderr)
     return 1 if invalid else 0
 
 
 def run(args):
     try:
         if args.item_id is None:
-            return verify_all(args.vault_name)
+            return verify_all(args.vault_name, args.verbose)
         item = view_item(args.item_id, args.vault_name)
     except PassCliError as e:
         print(f"EE: {e}", file=sys.stderr)

@@ -4,7 +4,7 @@ import json
 import subprocess
 import sys
 
-ITEM_TYPES = {"Login": "login", "Note": "note"}
+ITEM_TYPES = {"Login": "login", "CreditCard": "credit-card", "Note": "note"}
 
 
 class PassCliError(Exception):
@@ -66,7 +66,8 @@ def list_items(vault_name=None, share_id=None, active_only=False):
 
 def convert_item(item):
     """Convert an item (as in the JSON output of pass-cli item view and item list) into the template format, plus
-    its type ('login', 'note' or the pass-cli type of other items) and number of custom fields ('extra_fields').
+    its type ('login', 'credit-card', 'note' or the pass-cli type of other items) and number of custom fields
+    ('extra_fields').
     Raise ValueError, KeyError or TypeError if the item is not in the expected format."""
     content = item["content"]
     if not isinstance(content["content"], dict) or len(content["content"]) != 1:
@@ -86,6 +87,16 @@ def convert_item(item):
                 "password": data["password"] or None,
                 "totp_uri": data["totp_uri"] or None,
                 "urls": data["urls"],
+            }
+        )
+    elif key == "CreditCard":
+        converted.update(
+            {
+                "cardholder_name": data["cardholder_name"] or None,
+                "number": data["number"] or None,
+                "cvv": data["verification_number"] or None,
+                "expiration_date": data["expiration_date"] or None,
+                "pin": data["pin"] or None,
             }
         )
     return converted
